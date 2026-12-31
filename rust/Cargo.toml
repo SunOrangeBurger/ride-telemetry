@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+glam = "0.34.4"
+thiserror = "2.0.28"
+telemetry-core = { path = "crates/telemetry-core" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# Not `panic = "abort"`: UniFFI turns a Rust panic into a Kotlin exception by
+# unwinding, so aborting would turn any bug in the core into an app crash mid-ride.
+panic = "unwind"

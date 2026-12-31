@@ -1,0 +1,13 @@
+target/
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+/android/core/telemetry-bridge/src/main/jniLibs/
+.DS_Store
