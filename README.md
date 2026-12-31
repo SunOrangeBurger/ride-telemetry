@@ -67,3 +67,7 @@ contains exact locations, so remove or shift them before adding one to the repos
 - **Rides are left out of cloud backup**, since they are location history.
 
 Planned work is listed in [docs/future-features.md](docs/future-features.md).
+
+## Credits
+
+Created and directed by [SunOrangeBurger](https://github.com/SunOrangeBurger). Code written with Claude.
