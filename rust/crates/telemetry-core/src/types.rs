@@ -1,6 +1,7 @@
 /// One motion sample: linear acceleration in the phone's frame (gravity already removed)
 /// and the phone's attitude as a phone-to-Earth quaternion.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ImuSample {
     pub timestamp_ms: u64,
     pub lin_accel_x: f32,
@@ -14,6 +15,7 @@ pub struct ImuSample {
 
 /// A location fix. `NaN` marks a field the phone did not provide.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct GpsFix {
     pub timestamp_ms: u64,
     pub lat: f64,
@@ -26,12 +28,14 @@ pub struct GpsFix {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct BaroSample {
     pub timestamp_ms: u64,
     pub pressure_hpa: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TelemetryPoint {
     pub timestamp_ms: u64,
     pub lat: f64,
@@ -49,6 +53,7 @@ pub struct TelemetryPoint {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum EventType {
     HardBrake,
     EmergencyBrake,
@@ -58,6 +63,7 @@ pub enum EventType {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RideEvent {
     pub event_type: EventType,
     pub timestamp_ms: u64,
@@ -84,6 +90,7 @@ pub struct BenchmarkSplit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum CalibrationState {
     #[default]
     Uncalibrated,
@@ -92,6 +99,7 @@ pub enum CalibrationState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum MotionState {
     #[default]
     Moving,
@@ -100,6 +108,7 @@ pub enum MotionState {
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HudSnapshot {
     pub speed_mps: f32,
     pub longitudinal_g: f32,
@@ -112,11 +121,16 @@ pub struct HudSnapshot {
 
 /// Everything needed to summarise a ride, or to carry on with it after a crash.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct RideTotals {
     pub distance_m: f64,
     pub elapsed_ms: u64,
     pub moving_ms: u64,
     pub top_speed_mps: f32,
+    /// Strongest forces of the ride, all as positive numbers.
+    pub max_accel_g: f32,
+    pub max_brake_g: f32,
+    pub max_lateral_g: f32,
     pub elevation_gain_m: f64,
     pub elevation_loss_m: f64,
     pub hard_brakes: u32,

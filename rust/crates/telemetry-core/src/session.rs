@@ -24,6 +24,10 @@ const RESUME_SPEED: f64 = 4.0 / 3.6;
 const AUTO_PAUSE_MS: u64 = 5000;
 const STILL_VARIANCE: f64 = 0.25;
 const MAX_YAW_RATE: f64 = 3.0;
+/// Slower than this, forces come from handling the phone rather than from riding.
+const MIN_FORCE_SPEED: f64 = 2.0;
+const JOLT_G: f64 = 1.0;
+const JOLT_ECHO_MS: u64 = 300;
 
 /// Processes one ride. Feed it sensor batches in the order they arrive.
 ///
@@ -49,6 +53,9 @@ pub struct TelemetrySession {
     baro_elevation: ElevationTracker,
     gps_elevation: ElevationTracker,
     baro_alt: Option<f64>,
+    /// GPS height minus barometric height, averaged over about half a minute.
+    baro_offset: Option<f64>,
+    last_jolt_ms: Option<u64>,
 
     paused: bool,
     auto_paused: bool,
@@ -106,6 +113,8 @@ impl TelemetrySession {
             baro_elevation: ElevationTracker::new(2.0),
             gps_elevation: ElevationTracker::new(8.0),
             baro_alt: None,
+            baro_offset: None,
+            last_jolt_ms: None,
             paused: false,
             auto_paused: false,
             still_since: None,
@@ -294,6 +303,14 @@ impl TelemetrySession {
 
     fn detect(&mut self, t: u64, dt: f64, vertical_g: f64, calibrated: bool) {
         let v = self.kalman.speed();
+        if v > MIN_FORCE_SPEED && !self.jolted(t, vertical_g) {
+            let totals = &mut self.totals;
+            totals.max_lateral_g = totals.max_lateral_g.max(self.lat_g.abs() as f32);
+            if calibrated {
+                totals.max_accel_g = totals.max_accel_g.max(self.long_g as f32);
+                totals.max_brake_g = totals.max_brake_g.max(-self.long_g as f32);
+            }
+        }
         if calibrated {
             let done = self.brake.push(t, -self.long_g, v);
             self.emit_brake(done);
@@ -326,6 +343,15 @@ impl TelemetrySession {
         }
     }
 
+    /// True just after a jolt, while it still echoes through the filter. Potholes would
+    /// otherwise hold every braking record.
+    fn jolted(&mut self, t: u64, vertical_g: f64) -> bool {
+        if vertical_g > JOLT_G {
+            self.last_jolt_ms = Some(t);
+        }
+        self.last_jolt_ms.is_some_and(|j| t < j + JOLT_ECHO_MS)
+    }
+
     fn on_fix(&mut self, f: &GpsFix) {
         let pos = LatLon::new(f.lat, f.lon);
         // Written so that a missing (NaN) accuracy is rejected as well.
@@ -346,10 +372,11 @@ impl TelemetrySession {
             Some(p) if t - p.t_ms <= GPS_TIMEOUT_MS => (speed - p.speed) * 1000.0 / (t - p.t_ms) as f64,
             _ => 0.0,
         };
+        let alt_m = self.height(f.alt_m);
         self.fix = Some(Fix {
             t_ms: t,
             pos,
-            alt_m: f.alt_m,
+            alt_m,
             accuracy_m: f.accuracy_m,
             speed,
         });
@@ -393,6 +420,17 @@ impl TelemetrySession {
             self.gps_elevation.push(f.alt_m);
             self.update_elevation();
         }
+    }
+
+    /// Height for the path trace. GPS height is right on average but jumps about; the
+    /// barometer is steady but off by the day's weather. This takes the best of each.
+    fn height(&mut self, gps_alt: f64) -> f64 {
+        let Some(baro) = self.baro_alt else { return gps_alt };
+        if gps_alt.is_finite() {
+            let d = gps_alt - baro;
+            self.baro_offset = Some(self.baro_offset.map_or(d, |o| o + 0.04 * (d - o)));
+        }
+        baro + self.baro_offset.unwrap_or(0.0)
     }
 
     fn on_baro(&mut self, b: &BaroSample) {

@@ -1,0 +1,20 @@
+[package]
+name = "telemetry-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "apex_telemetry"
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+ride-store = { workspace = true, features = ["uniffi"] }
+telemetry-core = { workspace = true, features = ["uniffi"] }
+thiserror.workspace = true
+uniffi.workspace = true
+
+[dev-dependencies]
+uniffi = { workspace = true, features = ["cli"] }

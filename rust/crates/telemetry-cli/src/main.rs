@@ -39,43 +39,42 @@ enum Command {
 #[derive(Args)]
 struct Thresholds {
     /// Low-pass cutoff in Hz
-    #[arg(long)]
-    lowpass_hz: Option<f64>,
-    #[arg(long)]
-    hard_brake_g: Option<f64>,
-    #[arg(long)]
-    emergency_brake_g: Option<f64>,
-    #[arg(long)]
-    brake_min_ms: Option<u64>,
-    #[arg(long)]
-    launch_g: Option<f64>,
-    #[arg(long)]
-    launch_min_ms: Option<u64>,
-    #[arg(long)]
-    corner_g: Option<f64>,
-    #[arg(long)]
-    corner_min_ms: Option<u64>,
-    #[arg(long)]
-    pothole_g: Option<f64>,
-    #[arg(long)]
-    pothole_max_ms: Option<u64>,
+    #[arg(long, default_value_t = TelemetryConfig::default().lowpass_hz)]
+    lowpass_hz: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().hard_brake_g)]
+    hard_brake_g: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().emergency_brake_g)]
+    emergency_brake_g: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().brake_min_ms)]
+    brake_min_ms: u64,
+    #[arg(long, default_value_t = TelemetryConfig::default().launch_g)]
+    launch_g: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().launch_min_ms)]
+    launch_min_ms: u64,
+    #[arg(long, default_value_t = TelemetryConfig::default().corner_g)]
+    corner_g: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().corner_min_ms)]
+    corner_min_ms: u64,
+    #[arg(long, default_value_t = TelemetryConfig::default().pothole_g)]
+    pothole_g: f64,
+    #[arg(long, default_value_t = TelemetryConfig::default().pothole_max_ms)]
+    pothole_max_ms: u64,
 }
 
 impl Thresholds {
     fn config(self) -> TelemetryConfig {
-        let d = TelemetryConfig::default();
         TelemetryConfig {
-            lowpass_hz: self.lowpass_hz.unwrap_or(d.lowpass_hz),
-            hard_brake_g: self.hard_brake_g.unwrap_or(d.hard_brake_g),
-            emergency_brake_g: self.emergency_brake_g.unwrap_or(d.emergency_brake_g),
-            brake_min_ms: self.brake_min_ms.unwrap_or(d.brake_min_ms),
-            launch_g: self.launch_g.unwrap_or(d.launch_g),
-            launch_min_ms: self.launch_min_ms.unwrap_or(d.launch_min_ms),
-            corner_g: self.corner_g.unwrap_or(d.corner_g),
-            corner_min_ms: self.corner_min_ms.unwrap_or(d.corner_min_ms),
-            pothole_g: self.pothole_g.unwrap_or(d.pothole_g),
-            pothole_max_ms: self.pothole_max_ms.unwrap_or(d.pothole_max_ms),
-            point_interval_ms: d.point_interval_ms,
+            lowpass_hz: self.lowpass_hz,
+            hard_brake_g: self.hard_brake_g,
+            emergency_brake_g: self.emergency_brake_g,
+            brake_min_ms: self.brake_min_ms,
+            launch_g: self.launch_g,
+            launch_min_ms: self.launch_min_ms,
+            corner_g: self.corner_g,
+            corner_min_ms: self.corner_min_ms,
+            pothole_g: self.pothole_g,
+            pothole_max_ms: self.pothole_max_ms,
+            ..TelemetryConfig::default()
         }
     }
 }

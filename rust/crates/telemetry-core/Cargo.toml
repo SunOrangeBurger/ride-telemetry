@@ -9,3 +9,8 @@ publish.workspace = true
 [dependencies]
 glam.workspace = true
 thiserror.workspace = true
+uniffi = { workspace = true, optional = true }
+
+[features]
+# Lets telemetry-ffi pass this crate's types to Kotlin without copying them by hand.
+uniffi = ["dep:uniffi"]

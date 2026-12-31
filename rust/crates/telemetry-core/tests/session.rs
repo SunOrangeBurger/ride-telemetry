@@ -413,3 +413,53 @@ fn smoothness_score_ranks_riders() {
         None
     );
 }
+
+#[test]
+fn peak_forces_are_kept_for_the_ride_summary() {
+    let o = run(&warm_up()
+        .accel(3.5, 1.5)
+        .hold(1.0)
+        .accel(-5.0, 1.0)
+        .hold(1.0)
+        .turn(0.35, 3.0)
+        .hold(1.0));
+    let t = &o.totals;
+    assert!((t.max_accel_g - 0.36).abs() < 0.05, "{t:?}");
+    assert!((t.max_brake_g - 0.51).abs() < 0.05, "{t:?}");
+    let corner = warm_up().accel(3.5, 1.5).accel(-5.0, 1.0).final_speed() * 0.35 / 9.80665;
+    assert!(
+        (f64::from(t.max_lateral_g) - corner).abs() < 0.05,
+        "{t:?} vs {corner}"
+    );
+}
+
+#[test]
+fn a_pothole_does_not_set_the_braking_record() {
+    let mut ride = warm_up().hold(5.0);
+    ride.potholes.push(Pothole {
+        at_s: ride.duration_s() - 3.0,
+        duration_s: 0.08,
+        vertical_g: 3.0,
+        backward_g: 2.5,
+    });
+    assert!(run(&ride).totals.max_brake_g < 0.3);
+}
+
+#[test]
+fn point_heights_follow_the_barometer_at_gps_level() {
+    // GPS height jumps by 15 m between fixes; the barometer drifts from true by a constant.
+    let ride = warm_up().hold(120.0);
+    let mut s = TelemetrySession::new(TelemetryConfig::default());
+    let mut heights = vec![];
+    for (i, mut b) in ride.batches(200).into_iter().enumerate() {
+        for f in &mut b.gps {
+            f.alt_m = 500.0 + if (i / 5) % 2 == 0 { 7.5 } else { -7.5 };
+        }
+        for p in &mut b.baro {
+            p.pressure_hpa = 950.0;
+        }
+        heights.extend(s.ingest(&b.imu, &b.gps, &b.baro).points.iter().map(|p| p.alt_m));
+    }
+    let settled = &heights[60..];
+    assert!(settled.iter().all(|h| (h - 500.0).abs() < 4.0), "{settled:?}");
+}

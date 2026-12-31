@@ -4,6 +4,9 @@
 //! Units are SI throughout: metres, seconds, m/s, m/s². Accelerations reported to riders
 //! are in G. Timestamps are Unix milliseconds.
 
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
 mod calibration;
 pub mod elevation;
 mod events;

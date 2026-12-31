@@ -27,6 +27,13 @@ pub fn distance_m(a: LatLon, b: LatLon) -> f64 {
     2.0 * EARTH_RADIUS_M * h.sqrt().min(1.0).asin()
 }
 
+/// Metres east and north of `origin`, on a flat projection that is accurate at ride scale.
+pub fn offset_m(origin: LatLon, p: LatLon) -> (f64, f64) {
+    let scale = EARTH_RADIUS_M.to_radians();
+    let east = (p.lon - origin.lon) * scale * origin.lat.to_radians().cos();
+    (east, (p.lat - origin.lat) * scale)
+}
+
 /// Douglas-Peucker: indices of the points that keep the line within `tolerance_m`.
 pub fn simplify(line: &[LatLon], tolerance_m: f64) -> Vec<usize> {
     if line.len() < 3 {
@@ -55,11 +62,7 @@ pub fn simplify(line: &[LatLon], tolerance_m: f64) -> Vec<usize> {
 }
 
 fn distance_to_segment(p: LatLon, a: LatLon, b: LatLon) -> f64 {
-    // A flat projection around `a` is accurate enough at ride scale.
-    let scale = EARTH_RADIUS_M.to_radians();
-    let cos = a.lat.to_radians().cos();
-    let xy = |q: LatLon| ((q.lon - a.lon) * scale * cos, (q.lat - a.lat) * scale);
-    let ((px, py), (bx, by)) = (xy(p), xy(b));
+    let ((px, py), (bx, by)) = (offset_m(a, p), offset_m(a, b));
     let len2 = bx * bx + by * by;
     let t = if len2 > 0.0 {
         ((px * bx + py * by) / len2).clamp(0.0, 1.0)
