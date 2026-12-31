@@ -37,6 +37,7 @@ internal class SensorFeed @Inject constructor(@ApplicationContext private val co
 
     private var thread: HandlerThread? = null
     private var toWallMs = 0L
+    private var startedMs = 0L
     private var imu = ImuAssembler()
     private val lock = Any()
     private var gps = ArrayList<GpsFix>()
@@ -50,7 +51,8 @@ internal class SensorFeed @Inject constructor(@ApplicationContext private val co
         val handler = Handler(thread.looper)
         // GPS and motion share the boot clock. One fixed offset turns it into wall time, so
         // a network time correction in mid-ride cannot pull the two apart.
-        toWallMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        startedMs = SystemClock.elapsedRealtime()
+        toWallMs = System.currentTimeMillis() - startedMs
         imu = ImuAssembler()
 
         // The game rotation vector leaves out the compass, which engines and steel frames
@@ -145,11 +147,16 @@ internal class SensorFeed @Inject constructor(@ApplicationContext private val co
     }
 
     private fun addFix(location: Location) {
-        synchronized(lock) { gps += location.toFix() }
+        val t = fixTimeMs(
+            stampMs = location.elapsedRealtimeNanos / 1_000_000,
+            nowMs = SystemClock.elapsedRealtime(),
+            startedMs = startedMs,
+        ) ?: return
+        synchronized(lock) { gps += location.toFix(toWallMs + t) }
     }
 
-    private fun Location.toFix() = GpsFix(
-        timestampMs = (toWallMs + elapsedRealtimeNanos / 1_000_000).toULong(),
+    private fun Location.toFix(wallMs: Long) = GpsFix(
+        timestampMs = wallMs.toULong(),
         lat = latitude,
         lon = longitude,
         altM = if (hasAltitude()) altitude else Double.NaN,
