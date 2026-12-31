@@ -1,7 +1,9 @@
 package dev.ridetelemetry.common
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -54,7 +56,10 @@ private val colors = darkColorScheme(
 
 @Composable
 fun RideTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = colors, typography = Typography(), content = content)
+    MaterialTheme(colorScheme = colors, typography = Typography()) {
+        // Sets the text colour too; without it, plain text would be black on black.
+        Surface(Modifier.fillMaxSize(), content = content)
+    }
 
 /** A figure with its name, read out as one item. */
 @Composable

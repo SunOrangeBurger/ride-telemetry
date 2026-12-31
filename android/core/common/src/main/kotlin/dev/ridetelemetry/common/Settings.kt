@@ -2,11 +2,12 @@ package dev.ridetelemetry.common
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -35,11 +36,12 @@ data class Settings(
     val onboarded: Boolean = false,
 )
 
-private val Context.store: DataStore<Preferences> by preferencesDataStore("settings")
-
 @Singleton
-class SettingsRepository @Inject constructor(@ApplicationContext private val context: Context) {
-    val settings: Flow<Settings> = context.store.data.map { p ->
+class SettingsRepository @Inject constructor(@ApplicationContext context: Context) {
+    private val store: DataStore<Preferences> =
+        PreferenceDataStoreFactory.create { context.preferencesDataStoreFile("settings") }
+
+    val settings: Flow<Settings> = store.data.map { p ->
         val default = Settings()
         Settings(
             units = enumOr(p[UNITS], default.units),
@@ -59,7 +61,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setOnboarded() = set(ONBOARDED, true)
 
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) {
-        context.store.edit { it[key] = value }
+        store.edit { it[key] = value }
     }
 
     private companion object {

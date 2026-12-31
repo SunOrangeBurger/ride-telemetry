@@ -101,8 +101,8 @@ private fun RecoveryCard(ride: RideSummary, units: Units, onResume: (Long) -> Un
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your last ride was cut short", style = MaterialTheme.typography.titleMedium)
-            val length = "${units.distanceText(ride.totals.distanceM)}, ${durationText(ride.totals.elapsedMs.toLong())}"
-            Text("$length was saved. Carry on with it, or finish it as it is.", color = Signal.Muted)
+            val length = "${units.distanceText(ride.totals.distanceM)} in ${durationText(ride.totals.elapsedMs.toLong())}"
+            Text("The first $length is saved. Carry on with it, or finish it as it is.", color = Signal.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onResume(ride.id) }) { Text("Resume ride") }
                 TextButton(onClick = { onFinalize(ride.id) }) { Text("Finish ride") }

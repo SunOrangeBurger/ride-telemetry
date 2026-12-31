@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,13 +67,10 @@ private fun RideRow(ride: RideSummary, units: Units, onClick: () -> Unit) {
             )
         }
         ride.smoothness?.let {
-            Text(
-                "$it",
-                Modifier.semantics { contentDescription = "Smoothness $it out of 100" },
-                style = Figures,
-                fontSize = 26.sp,
-                color = scoreColor(it.toInt()),
-            )
+            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
+                Text("$it", style = Figures, fontSize = 26.sp, color = scoreColor(it.toInt()))
+                Text("smoothness", style = MaterialTheme.typography.bodySmall, color = Signal.Muted)
+            }
         }
     }
 }
