@@ -1,0 +1,7 @@
+<!-- Rides are location history, so they stay out of Google's cloud backup. They are still
+     copied when moving straight to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="rides/" />
+    </cloud-backup>
+</data-extraction-rules>

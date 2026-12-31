@@ -20,7 +20,7 @@ pub fn write_gpx(
     writeln!(out, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>")?;
     writeln!(
         out,
-        "<gpx version=\"1.1\" creator=\"ApexRide\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
+        "<gpx version=\"1.1\" creator=\"ride-telemetry\" xmlns=\"http://www.topografix.com/GPX/1/1\">"
     )?;
     writeln!(out, "<trk><name>{}</name>", escape(name))?;
     // Positions without GPS are guesses, so the track is broken there instead.

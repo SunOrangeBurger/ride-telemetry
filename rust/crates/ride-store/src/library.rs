@@ -252,7 +252,7 @@ impl Library {
     pub fn export_gpx(&self, id: i64, out: &Path, trim_radius_m: Option<f64>) -> Result<()> {
         let ride = self.ride(id)?;
         let name = if ride.title.is_empty() {
-            "ApexRide"
+            "Ride"
         } else {
             &ride.title
         };

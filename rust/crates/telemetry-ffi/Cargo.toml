@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-name = "apex_telemetry"
+name = "ride_telemetry"
 crate-type = ["cdylib", "lib"]
 
 [dependencies]

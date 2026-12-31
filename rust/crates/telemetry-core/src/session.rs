@@ -144,6 +144,9 @@ impl TelemetrySession {
             self.still_since = None;
             self.restart_filters();
             self.split_timer.reset();
+            // The sensors may have been off in between, so the clock starts afresh.
+            self.now_ms = None;
+            self.last_imu = None;
         }
     }
 

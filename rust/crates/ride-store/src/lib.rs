@@ -19,9 +19,9 @@ pub enum StoreError {
     NoSuchRide,
     #[error("the ride is not being recorded any more")]
     NotRecording,
-    #[error("the ride library was written by a newer version of ApexRide")]
+    #[error("the ride library was written by a newer version of the app")]
     NewerDatabase,
-    #[error("the file is not an ApexRide raw log")]
+    #[error("the file is not a raw ride log")]
     NotARawLog,
     #[error("ride library: {0}")]
     Database(#[from] rusqlite::Error),

@@ -9,5 +9,5 @@ local.properties
 *.aab
 *.jks
 *.keystore
-/android/core/telemetry-bridge/src/main/jniLibs/
+
 .DS_Store

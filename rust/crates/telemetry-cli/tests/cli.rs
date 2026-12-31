@@ -9,7 +9,7 @@ fn cli(args: &[&str]) -> Output {
 
 #[test]
 fn analyzes_a_generated_ride_and_honours_threshold_overrides() {
-    let dir = std::env::temp_dir().join(format!("apexride-cli-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ride-telemetry-cli-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("demo.csv");
     let file = file.to_str().unwrap();
@@ -42,6 +42,6 @@ fn explains_a_wrong_file() {
     assert!(
         String::from_utf8(out.stderr)
             .unwrap()
-            .contains("not an ApexRide raw log")
+            .contains("not a raw ride log")
     );
 }

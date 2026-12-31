@@ -1,3 +1,3 @@
 [bindings.kotlin]
-package_name = "app.apexride.store"
-cdylib_name = "apex_telemetry"
+package_name = "dev.ridetelemetry.store"
+cdylib_name = "ride_telemetry"

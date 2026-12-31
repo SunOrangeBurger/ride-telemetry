@@ -1,0 +1,112 @@
+package dev.ridetelemetry.recorder
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ridetelemetry.common.Figures
+import dev.ridetelemetry.common.Signal
+import dev.ridetelemetry.common.Stat
+import dev.ridetelemetry.common.Units
+import dev.ridetelemetry.common.durationText
+import dev.ridetelemetry.common.splitText
+import dev.ridetelemetry.store.Lifetime
+import dev.ridetelemetry.store.RideSummary
+
+@Composable
+fun HomeScreen(
+    home: HomeState,
+    units: Units,
+    error: String?,
+    onStart: () -> Unit,
+    onResume: (Long) -> Unit,
+    onFinalize: (Long) -> Unit,
+    onDemo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(32.dp),
+    ) {
+        home.lifetime?.let { LifetimeStats(it, units) }
+
+        (error ?: home.error)?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+        }
+        home.unfinished?.let { RecoveryCard(it, units, onResume, onFinalize) }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onStart,
+                enabled = home.unfinished == null,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
+            ) {
+                Text("Start ride", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                "Put the phone on the bars or in a pocket, any way up. It works out which way is forward " +
+                    "in the first few hundred metres.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Signal.Muted,
+            )
+        }
+        TextButton(onClick = onDemo, enabled = home.unfinished == null) {
+            Text("Watch a demo ride")
+        }
+    }
+}
+
+@Composable
+private fun LifetimeStats(life: Lifetime, units: Units) {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column {
+            Text(units.distanceText(life.distanceM), style = Figures, fontSize = 52.sp, lineHeight = 56.sp)
+            val rides = life.rides.toInt()
+            Text(
+                when (rides) {
+                    0 -> "No rides yet"
+                    1 -> "ridden in 1 ride"
+                    else -> "ridden in $rides rides"
+                },
+                color = Signal.Muted,
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Stat("Moving time", durationText(life.movingMs.toLong()), Modifier.weight(1f))
+            Stat("Top speed", units.speedText(life.topSpeedMps.toDouble()), Modifier.weight(1f))
+            Stat("Best 0–60 km/h", splitText(life.best060Ms?.toLong()), Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RecoveryCard(ride: RideSummary, units: Units, onResume: (Long) -> Unit, onFinalize: (Long) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your last ride was cut short", style = MaterialTheme.typography.titleMedium)
+            val length = "${units.distanceText(ride.totals.distanceM)}, ${durationText(ride.totals.elapsedMs.toLong())}"
+            Text("$length was saved. Carry on with it, or finish it as it is.", color = Signal.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onResume(ride.id) }) { Text("Resume ride") }
+                TextButton(onClick = { onFinalize(ride.id) }) { Text("Finish ride") }
+            }
+        }
+    }
+}

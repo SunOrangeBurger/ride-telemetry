@@ -463,3 +463,20 @@ fn point_heights_follow_the_barometer_at_gps_level() {
     let settled = &heights[60..];
     assert!(settled.iter().all(|h| (h - 500.0).abs() < 4.0), "{settled:?}");
 }
+
+#[test]
+fn time_with_the_sensors_off_during_a_pause_is_not_counted() {
+    let ride = warm_up().hold(60.0);
+    let batches = ride.batches(200);
+    let (pause, resume) = (batches.len() - 250, batches.len() - 50);
+    let mut s = TelemetrySession::new(TelemetryConfig::default());
+    batches[..pause].iter().for_each(|b| drop(s.ingest(&b.imu, &b.gps, &b.baro)));
+    s.set_paused(true);
+    let before = s.ingest(&[], &[], &[]).totals;
+    s.set_paused(false);
+    batches[resume..].iter().for_each(|b| drop(s.ingest(&b.imu, &b.gps, &b.baro)));
+    let after = s.finish().totals;
+    assert!((after.elapsed_ms - before.elapsed_ms).abs_diff(10_000) < 500, "{before:?} {after:?}");
+    let v = ride.final_speed();
+    assert!((after.distance_m - before.distance_m - 10.0 * v).abs() < 2.0 * v, "{before:?} {after:?}");
+}

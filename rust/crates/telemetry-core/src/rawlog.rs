@@ -1,7 +1,7 @@
 //! The raw sensor log: one CSV line per sample, in the order the phone delivered them.
 //!
 //! ```text
-//! #apexride-raw,1
+//! #ride-telemetry-raw,1
 //! I,timestamp_ms,ax,ay,az,qw,qx,qy,qz
 //! G,timestamp_ms,lat,lon,alt_m,speed_mps,bearing_deg,accuracy_m,speed_accuracy_mps
 //! B,timestamp_ms,pressure_hpa
@@ -12,7 +12,7 @@ use std::fmt::Write;
 use std::io::{self, BufRead};
 use std::str::{FromStr, Split};
 
-const MAGIC: &str = "#apexride-raw,1";
+const MAGIC: &str = "#ride-telemetry-raw,1";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Record {
@@ -33,7 +33,7 @@ impl Record {
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawLogError {
-    #[error("this is not an ApexRide raw log: the first line should be `{MAGIC}`")]
+    #[error("this is not a raw ride log: the first line should be `{MAGIC}`")]
     NotARawLog,
     #[error(transparent)]
     Io(#[from] io::Error),

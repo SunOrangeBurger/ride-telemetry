@@ -1,4 +1,4 @@
-//! ApexRide's signal processing: turns phone motion and GPS samples into speed, braking,
+//! The signal processing: turns phone motion and GPS samples into speed, braking,
 //! lean, ride events and splits. Pure computation, with no Android or file dependencies.
 //!
 //! Units are SI throughout: metres, seconds, m/s, m/s². Accelerations reported to riders
