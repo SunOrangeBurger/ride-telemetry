@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,11 +41,14 @@ fun HomeScreen(
     onDemo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Until it is known whether a ride needs recovering, no new one can be started.
+    val ready = home.lifetime != null && home.unfinished == null
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
         verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
-        home.lifetime?.let { LifetimeStats(it, units) }
+        // Takes up its space while loading, so that the buttons do not move under a finger.
+        LifetimeStats(home.lifetime ?: NothingYet, units, Modifier.alpha(if (home.lifetime == null) 0f else 1f))
 
         (error ?: home.error)?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -54,7 +58,7 @@ fun HomeScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onStart,
-                enabled = home.unfinished == null,
+                enabled = ready,
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
             ) {
@@ -67,15 +71,17 @@ fun HomeScreen(
                 color = Signal.Muted,
             )
         }
-        TextButton(onClick = onDemo, enabled = home.unfinished == null) {
+        TextButton(onClick = onDemo, enabled = ready) {
             Text("Watch a demo ride")
         }
     }
 }
 
+private val NothingYet = Lifetime(0u, 0.0, 0uL, 0f, null)
+
 @Composable
-private fun LifetimeStats(life: Lifetime, units: Units) {
-    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+private fun LifetimeStats(life: Lifetime, units: Units, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column {
             Text(units.distanceText(life.distanceM), style = Figures, fontSize = 52.sp, lineHeight = 56.sp)
             val rides = life.rides.toInt()

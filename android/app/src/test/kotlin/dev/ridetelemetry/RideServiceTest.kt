@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationManager
 import android.os.Looper
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.EntryPointAccessors
 import dev.ridetelemetry.sensors.RideService
@@ -61,6 +64,19 @@ class RideServiceTest {
         waitFor("the ride to start") { parts.controller.state.value is RideState.Active }
         assertTrue(shadowOf(service.get()).isLastForegroundNotificationAttached)
         waitFor("the sensors to be on") { sensors.listeners.isNotEmpty() }
+
+        val gps = shadowOf(app.getSystemService(LocationManager::class.java))
+        gps.simulateLocation(
+            Location(LocationManager.GPS_PROVIDER).apply {
+                latitude = 12.97
+                longitude = 77.59
+                accuracy = 5f
+                speed = 4f
+                time = System.currentTimeMillis()
+                elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            },
+        )
+        waitFor("the GPS fix") { live.hud.gpsOk && live.hud.speedMps > 3 }
 
         service.send("pause")
         waitFor("the pause") { live.hud.motion == MotionState.PAUSED }

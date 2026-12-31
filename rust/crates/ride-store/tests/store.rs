@@ -299,3 +299,19 @@ fn an_empty_recording_can_be_finished() {
     assert_eq!(lib.ride(id).unwrap().end_ms, Some(START));
     assert!(lib.route(id, 5.0).unwrap().is_empty());
 }
+
+#[test]
+fn a_replay_cut_short_is_dropped_rather_than_offered_for_recovery() {
+    let dir = TempDir::new("replaycut");
+    {
+        let lib = dir.open();
+        let rec = Recorder::start(lib.clone(), START, "", RideSource::Replay, false).unwrap();
+        demo()[..100]
+            .iter()
+            .for_each(|b| drop(rec.ingest(&b.imu, &b.gps, &b.baro)));
+        std::mem::forget(rec);
+    }
+    let lib = dir.open();
+    assert_eq!(lib.unfinished().unwrap(), None);
+    assert!(lib.rides().unwrap().is_empty());
+}

@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -104,6 +105,9 @@ class AppTest {
     @Test
     fun `the cockpit shows a ride in progress and stops it`() {
         skipOnboarding()
+        waitFor("the rides to load") {
+            ui.onAllNodes(hasText("Watch a demo ride") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         ui.onNodeWithText("Watch a demo ride").performScrollTo().performClick()
         waitForText("Hold to stop")
         ui.onNodeWithText("Hold to stop").performSemanticsAction(SemanticsActions.OnLongClick)
@@ -114,7 +118,7 @@ class AppTest {
     @Test
     fun `a ride cut short by a crash can be finished from the home screen`() {
         val library = parts.library
-        val recorder = library.startReplay(RideReplay.demo(1_700_000_000_000uL))
+        val recorder = library.startRide(1_700_000_000_000uL, "", false)
         val replay = RideReplay.demo(1_700_000_000_000uL)
         repeat(300) { replay.step(recorder) }
         recorder.close()

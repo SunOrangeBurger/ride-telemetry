@@ -89,6 +89,11 @@ impl Library {
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.pragma_update(None, "foreign_keys", true)?;
         schema::migrate(&mut db)?;
+        // A replay can simply be played again, so half of one is not worth recovering.
+        db.execute(
+            "DELETE FROM rides WHERE status = 'recording' AND source = 'replay'",
+            [],
+        )?;
         Ok(Self {
             dir: dir.to_owned(),
             db: Mutex::new(db),

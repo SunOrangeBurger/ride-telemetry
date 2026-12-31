@@ -7,9 +7,14 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -27,7 +32,8 @@ internal class SensorBatch(val imu: List<ImuSample>, val gps: List<GpsFix>, val 
 /** Collects GPS, motion and pressure readings until they are drained. */
 internal class SensorFeed @Inject constructor(@ApplicationContext private val context: Context) {
     private val sensors = context.getSystemService(SensorManager::class.java)
-    private val location = LocationServices.getFusedLocationProviderClient(context)
+    private val fusedLocation = LocationServices.getFusedLocationProviderClient(context)
+    private val locationManager = context.getSystemService(LocationManager::class.java)
 
     private var thread: HandlerThread? = null
     private var toWallMs = 0L
@@ -58,15 +64,24 @@ internal class SensorFeed @Inject constructor(@ApplicationContext private val co
         }
         sensors.getDefaultSensor(Sensor.TYPE_PRESSURE)?.let { listen(it, BARO_PERIOD_US, handler) }
 
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, GPS_PERIOD_MS)
-            .setMinUpdateIntervalMillis(GPS_PERIOD_MS)
-            .build()
-        location.requestLocationUpdates(request, locationCallback, thread.looper)
+        val playServices = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
+        if (playServices == ConnectionResult.SUCCESS) {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, GPS_PERIOD_MS)
+                .setMinUpdateIntervalMillis(GPS_PERIOD_MS)
+                .build()
+            fusedLocation.requestLocationUpdates(request, fusedListener, thread.looper)
+        } else {
+            // Phones without Google Play services still have a GPS receiver.
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER, GPS_PERIOD_MS, 0f, gpsListener, thread.looper,
+            )
+        }
     }
 
     fun stop() {
         sensors.unregisterListener(sensorListener)
-        location.removeLocationUpdates(locationCallback)
+        fusedLocation.removeLocationUpdates(fusedListener)
+        locationManager.removeUpdates(gpsListener)
         thread?.quitSafely()
         thread = null
     }
@@ -115,10 +130,22 @@ internal class SensorFeed @Inject constructor(@ApplicationContext private val co
         return toWallMs + if (abs(now - t) < MAX_SENSOR_AGE_MS) t else now
     }
 
-    private val locationCallback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
-            synchronized(lock) { result.locations.mapTo(gps) { it.toFix() } }
-        }
+    private val fusedListener = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) = result.locations.forEach(::addFix)
+    }
+
+    // An object, not a lambda: before Android 11 the other methods have no default.
+    private val gpsListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) = addFix(location)
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+
+        @Deprecated("Called before Android 10 only")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+    }
+
+    private fun addFix(location: Location) {
+        synchronized(lock) { gps += location.toFix() }
     }
 
     private fun Location.toFix() = GpsFix(

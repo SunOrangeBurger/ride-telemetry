@@ -18,6 +18,9 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
+// Hilt adds generated test classes to every module, including those without tests.
+tasks.withType<Test>().configureEach { failOnNoDiscoveredTests = false }
+
 dependencies {
     "implementation"(libs.findLibrary("hilt-android").get())
     "ksp"(libs.findLibrary("hilt-compiler").get())
