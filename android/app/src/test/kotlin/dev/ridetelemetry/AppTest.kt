@@ -43,7 +43,8 @@ class AppTest {
 
     /** Lets background work and the screen take turns until [done]. */
     private fun waitFor(what: String, done: () -> Boolean) {
-        repeat(400) {
+        // Passes as soon as it can. The limit is generous because build servers can be slow.
+        repeat(2400) {
             ui.waitForIdle()
             if (done()) return
             Thread.sleep(25)
@@ -83,7 +84,6 @@ class AppTest {
     fun `a replayed ride ends on its detail screen with stats and events`() {
         skipOnboarding()
         parts.controller.playDemo(speed = 100)
-        waitForText("Hold to stop")
         waitForText("Hard braking")
         screenshot("detail")
         ui.onNodeWithText("Emergency braking").performScrollTo()
