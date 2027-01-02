@@ -159,7 +159,8 @@ fun Context.openBatterySettings() {
 /** Where each maker hides the switch. Menus move between versions, so this stays general. */
 fun batteryAdvice(manufacturer: String): String = when (manufacturer.lowercase()) {
     "xiaomi", "redmi", "poco" -> "On Xiaomi phones, set Battery saver to No restrictions for this app, and turn on Autostart."
-    "oneplus", "oppo", "realme" -> "On this phone, allow background activity for this app in its battery settings."
+    "oneplus", "oppo", "realme" -> "On this phone, allow background activity for this app in its battery settings, and " +
+        "lock the app in recent apps: long-press it there and tap Lock."
     "samsung" -> "On Samsung phones, set Battery to Unrestricted for this app, and add it to Never sleeping apps."
     "vivo", "iqoo" -> "On this phone, allow high background power use for this app in the battery settings."
     else -> "In the next screen, find this app and choose not to optimise it."

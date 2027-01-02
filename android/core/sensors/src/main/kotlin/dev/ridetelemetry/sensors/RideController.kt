@@ -1,5 +1,6 @@
 package dev.ridetelemetry.sensors
 
+import android.util.Log
 import dagger.Lazy
 import dev.ridetelemetry.common.SettingsRepository
 import dev.ridetelemetry.ffi.RideLibrary
@@ -7,6 +8,7 @@ import dev.ridetelemetry.ffi.RideRecorder
 import dev.ridetelemetry.ffi.RideReplay
 import dev.ridetelemetry.store.LiveState
 import dev.ridetelemetry.store.RideSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,12 +56,23 @@ class RideController internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutex = Mutex()
-    private var recorder: RideRecorder? = null
+    @Volatile private var recorder: RideRecorder? = null
     private var loop: Job? = null
     private var isReplay = false
 
     private val _state = MutableStateFlow<RideState>(RideState.Idle)
     val state: StateFlow<RideState> = _state.asStateFlow()
+
+    /**
+     * Carries on with the ride that was being recorded when the app was killed. Does
+     * nothing if there is none.
+     */
+    internal suspend fun carryOn() = begin(replay = false) {
+        val ride = library.get().unfinished() ?: return@begin
+        val rec = library.get().resumeRide(ride.id, settings.settings.first().keepRawLog)
+        recorder = rec
+        startFeed(rec)
+    }
 
     /** Records from the sensors. Call it through [RideService], which keeps the app alive. */
     internal suspend fun recordLive(resumeRideId: Long?) = begin(replay = false) {
@@ -157,16 +170,49 @@ class RideController internal constructor(
         val sensors = feed.get()
         sensors.start()
         loop = scope.launch {
+            var current = rec
+            var justReopened = false
             try {
                 while (isActive) {
                     delay(STEP_MS)
                     val batch = sensors.drain()
-                    _state.value = RideState.Active(rec.ingest(batch.imu, batch.gps, batch.baro), isReplay = false)
+                    try {
+                        _state.value = RideState.Active(current.ingest(batch.imu, batch.gps, batch.baro), isReplay = false)
+                        justReopened = false
+                    } catch (e: Exception) {
+                        // An error in mid-ride must not close the app. Carry on from the last
+                        // save, a few seconds back, unless that fails straight away as well.
+                        if (justReopened) throw e
+                        Log.e(TAG, "recording failed, reopening the ride", e)
+                        current = reopen(current)
+                        justReopened = true
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "recording failed", e)
+                // From outside this loop, because ending a ride waits for the loop.
+                scope.launch { fail(e) }
             } finally {
                 sensors.stop()
             }
         }
+    }
+
+    private suspend fun reopen(broken: RideRecorder): RideRecorder {
+        val rideId = (_state.value as RideState.Active).live.rideId
+        broken.close()
+        return library.get().resumeRide(rideId, settings.settings.first().keepRawLog).also { recorder = it }
+    }
+
+    /** Gives up on recording. What was saved can be recovered from the home screen. */
+    private suspend fun fail(e: Exception) = mutex.withLock {
+        val rec = recorder ?: return@withLock
+        stopFeed()
+        recorder = null
+        rec.close()
+        _state.value = RideState.Failed(e.message ?: "The recording failed")
     }
 
     private suspend fun stopFeed() {
@@ -175,6 +221,8 @@ class RideController internal constructor(
     }
 
     private companion object {
+        const val TAG = "RideController"
+
         /** Sensor data crosses into Rust in batches, five times a second. */
         const val STEP_MS = 200L
     }

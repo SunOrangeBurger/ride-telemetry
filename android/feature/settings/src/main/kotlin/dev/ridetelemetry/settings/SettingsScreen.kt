@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,7 +40,9 @@ import dev.ridetelemetry.common.Settings
 import dev.ridetelemetry.common.SettingsRepository
 import dev.ridetelemetry.common.Signal
 import dev.ridetelemetry.common.Units
+import dev.ridetelemetry.sensors.AppExit
 import dev.ridetelemetry.sensors.RideController
+import dev.ridetelemetry.sensors.appExits
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -49,6 +52,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 import javax.inject.Inject
 
 @HiltViewModel
@@ -62,6 +67,8 @@ class SettingsViewModel @Inject constructor(
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
+
+    val exits: List<AppExit> = context.appExits().take(5)
 
     fun setUnits(units: Units) = viewModelScope.launch { repository.setUnits(units) }
     fun setBikeTag(tag: String) = viewModelScope.launch { repository.setBikeTag(tag) }
@@ -86,6 +93,7 @@ fun SettingsScreen(
     settings: Settings,
     error: String?,
     batteryAdvice: String,
+    exits: List<AppExit>,
     onUnits: (Units) -> Unit,
     onBikeTag: (String) -> Unit,
     onKeepRawLog: (Boolean) -> Unit,
@@ -115,6 +123,17 @@ fun SettingsScreen(
         }
         Group("Background recording", batteryAdvice) {
             OutlinedButton(onBatterySettings) { Text("Open battery settings") }
+        }
+        if (exits.isNotEmpty()) {
+            Group("When the app was last closed", "Android's own record, newest first. Useful if a ride is cut short.") {
+                val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+                for (exit in exits) {
+                    Column {
+                        Text(format.format(Date(exit.timeMs)))
+                        Text(exit.reason, style = MaterialTheme.typography.bodyMedium, color = Signal.Muted)
+                    }
+                }
+            }
         }
         Group(
             "Raw sensor log",

@@ -48,6 +48,7 @@ import dev.ridetelemetry.recorder.OnboardingScreen
 import dev.ridetelemetry.recorder.RecorderViewModel
 import dev.ridetelemetry.recorder.batteryAdvice
 import dev.ridetelemetry.recorder.canUsePreciseLocation
+import dev.ridetelemetry.recorder.isBatteryUnrestricted
 import dev.ridetelemetry.recorder.openBatterySettings
 import dev.ridetelemetry.sensors.RideState
 import dev.ridetelemetry.settings.SettingsScreen
@@ -154,8 +155,10 @@ private fun RideTab(recorder: RecorderViewModel, ride: RideState, settings: Sett
     val home by recorder.home.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var askLocation by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var unrestricted by remember { mutableStateOf(true) }
     LifecycleResumeEffect(ride) {
         recorder.refresh()
+        unrestricted = context.isBatteryUnrestricted()
         onPauseOrDispose {}
     }
     // Checked every time: the rider can take the permission away whenever they like.
@@ -177,6 +180,8 @@ private fun RideTab(recorder: RecorderViewModel, ride: RideState, settings: Sett
         onResume = { id -> withLocation { recorder.resume(id) } },
         onFinalize = { recorder.finalize(it) },
         onDemo = { recorder.playDemo() },
+        batteryAdvice = if (unrestricted) null else batteryAdvice(Build.MANUFACTURER),
+        onBatterySettings = { context.openBatterySettings() },
     )
 }
 
@@ -189,6 +194,7 @@ private fun SettingsTab(vm: SettingsViewModel = hiltViewModel()) {
         settings,
         error,
         batteryAdvice(Build.MANUFACTURER),
+        vm.exits,
         onUnits = { vm.setUnits(it) },
         onBikeTag = { vm.setBikeTag(it) },
         onKeepRawLog = { vm.setKeepRawLog(it) },

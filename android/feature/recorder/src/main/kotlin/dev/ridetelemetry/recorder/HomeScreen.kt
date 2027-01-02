@@ -39,6 +39,9 @@ fun HomeScreen(
     onResume: (Long) -> Unit,
     onFinalize: (Long) -> Unit,
     onDemo: () -> Unit,
+    /** Null when the phone leaves the app alone in the background. */
+    batteryAdvice: String?,
+    onBatterySettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Until it is known whether a ride needs recovering, no new one can be started.
@@ -53,7 +56,7 @@ fun HomeScreen(
         (error ?: home.error)?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
         }
-        home.unfinished?.let { RecoveryCard(it, units, onResume, onFinalize) }
+        home.unfinished?.let { RecoveryCard(it, home.cutShortBecause, units, onResume, onFinalize) }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -71,8 +74,20 @@ fun HomeScreen(
                 color = Signal.Muted,
             )
         }
+        if (batteryAdvice != null) BatteryCard(batteryAdvice, onBatterySettings)
         TextButton(onClick = onDemo, enabled = ready) {
             Text("Watch a demo ride")
+        }
+    }
+}
+
+@Composable
+private fun BatteryCard(advice: String, onOpen: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("This phone may stop a ride early", style = MaterialTheme.typography.titleMedium)
+            Text("Its battery saving is on for this app. $advice", color = Signal.Muted)
+            TextButton(onClick = onOpen) { Text("Open battery settings") }
         }
     }
 }
@@ -103,12 +118,19 @@ private fun LifetimeStats(life: Lifetime, units: Units, modifier: Modifier) {
 }
 
 @Composable
-private fun RecoveryCard(ride: RideSummary, units: Units, onResume: (Long) -> Unit, onFinalize: (Long) -> Unit) {
+private fun RecoveryCard(
+    ride: RideSummary,
+    because: String?,
+    units: Units,
+    onResume: (Long) -> Unit,
+    onFinalize: (Long) -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Your last ride was cut short", style = MaterialTheme.typography.titleMedium)
             val length = "${units.distanceText(ride.totals.distanceM)} in ${durationText(ride.totals.elapsedMs.toLong())}"
             Text("The first $length is saved. Carry on with it, or finish it as it is.", color = Signal.Muted)
+            if (because != null) Text("$because.", style = MaterialTheme.typography.bodySmall, color = Signal.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onResume(ride.id) }) { Text("Resume ride") }
                 TextButton(onClick = { onFinalize(ride.id) }) { Text("Finish ride") }

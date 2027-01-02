@@ -3,6 +3,7 @@ package dev.ridetelemetry
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -12,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import dagger.hilt.android.EntryPointAccessors
+import dev.ridetelemetry.ffi.RideRecorder
 import dev.ridetelemetry.sensors.RideService
 import dev.ridetelemetry.sensors.RideState
 import dev.ridetelemetry.store.RideStatus
@@ -95,5 +97,44 @@ class RideServiceTest {
         assertTrue(sensors.listeners.isEmpty())
         assertEquals(RideStatus.COMPLETED, parts.library.rides().single().status)
         assertNull(parts.library.unfinished())
+    }
+
+    @Test
+    fun `carries on with the same ride when Android restarts the service after killing the app`() {
+        val cutShort = parts.library.startRide(1_700_000_000_000uL, "", false)
+        val id = cutShort.live().rideId
+        cutShort.close()
+
+        // A restart arrives without an intent.
+        val service = Robolectric.buildService(RideService::class.java).create()
+        assertEquals(Service.START_STICKY, service.get().onStartCommand(null, 0, 1))
+        waitFor("the ride to carry on") { parts.controller.state.value is RideState.Active }
+        assertEquals(id, live.rideId)
+        waitFor("the sensors to be on") { sensors.listeners.isNotEmpty() }
+    }
+
+    @Test
+    fun `ends quietly when restarted with no ride to carry on`() {
+        val service = Robolectric.buildService(RideService::class.java).create()
+        service.get().onStartCommand(null, 0, 1)
+        waitFor("the service to end") { shadowOf(service.get()).isStoppedBySelf }
+        assertEquals(RideState.Idle, parts.controller.state.value)
+    }
+
+    @Test
+    fun `an error while recording does not end the ride`() {
+        val service = Robolectric.buildService(RideService::class.java).create()
+        service.send("start")
+        waitFor("the ride to start") { parts.controller.state.value is RideState.Active }
+        val id = live.rideId
+
+        // Every call to a closed recorder throws.
+        val field = parts.controller.javaClass.getDeclaredField("recorder").apply { isAccessible = true }
+        val broken = field.get(parts.controller) as RideRecorder
+        broken.close()
+        waitFor("a new recorder") { field.get(parts.controller).let { it != null && it !== broken } }
+        service.send("stop")
+        waitFor("the ride to be saved") { parts.controller.state.value is RideState.Finished }
+        assertEquals(id, parts.library.rides().single().id)
     }
 }

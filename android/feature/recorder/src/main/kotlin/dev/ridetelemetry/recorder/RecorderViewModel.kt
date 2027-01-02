@@ -12,6 +12,7 @@ import dev.ridetelemetry.ffi.RideLibrary
 import dev.ridetelemetry.sensors.RideController
 import dev.ridetelemetry.sensors.RideService
 import dev.ridetelemetry.sensors.RideState
+import dev.ridetelemetry.sensors.appExits
 import dev.ridetelemetry.store.Lifetime
 import dev.ridetelemetry.store.RideSummary
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +28,8 @@ data class HomeState(
     val lifetime: Lifetime? = null,
     /** A ride that was cut short and can be recovered. */
     val unfinished: RideSummary? = null,
+    /** Why Android closed the app during [unfinished], if it knows. */
+    val cutShortBecause: String? = null,
     val error: String? = null,
 )
 
@@ -48,11 +51,15 @@ class RecorderViewModel @Inject constructor(
 
     fun refresh() = viewModelScope.launch(Dispatchers.IO) {
         _home.value = try {
-            HomeState(library.get().lifetime(), controller.unfinished())
+            val cutShort = controller.unfinished()
+            HomeState(library.get().lifetime(), cutShort, cutShort?.let(::whyCutShort))
         } catch (e: Exception) {
             HomeState(error = e.message)
         }
     }
+
+    private fun whyCutShort(ride: RideSummary): String? =
+        context.appExits().firstOrNull { it.timeMs >= ride.startMs.toLong() }?.reason
 
     fun start() = RideService.start(context)
 

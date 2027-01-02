@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -41,29 +42,42 @@ class RideService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> begin(if (intent.hasExtra(EXTRA_RIDE_ID)) intent.getLongExtra(EXTRA_RIDE_ID, 0) else null)
+            // Android restarts the service without an intent after killing the app.
+            null -> begin { controller.carryOn() }
+            ACTION_START -> {
+                val rideId = if (intent.hasExtra(EXTRA_RIDE_ID)) intent.getLongExtra(EXTRA_RIDE_ID, 0) else null
+                begin { controller.recordLive(rideId) }
+            }
             ACTION_PAUSE -> controller.setPaused(true)
             ACTION_CONTINUE -> controller.setPaused(false)
             ACTION_STOP -> controller.stop()
         }
-        // Android does not let a killed service return to using location from the
-        // background, so the app offers to recover the ride when it is next opened.
-        return START_NOT_STICKY
+        // Some phones kill apps in mid-ride, whatever the app does. Sticky asks Android to
+        // start the service again, and the ride then carries on by itself.
+        return if (wakeLock != null) START_STICKY else START_NOT_STICKY.also { stopSelf() }
     }
 
-    private fun begin(resumeRideId: Long?) {
+    private fun begin(record: suspend () -> Unit) {
         if (wakeLock != null) return
         createChannel()
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification("Starting", "", false), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-        )
+        try {
+            ServiceCompat.startForeground(
+                this, NOTIFICATION_ID, notification("Starting", "", false), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        } catch (e: RuntimeException) {
+            // Android may refuse a restart while the app is not on screen.
+            Log.w(TAG, "not allowed to record", e)
+            getSystemService(NotificationManager::class.java).notify(CUT_SHORT_ID, cutShortNotification())
+            return
+        }
+        getSystemService(NotificationManager::class.java).cancel(CUT_SHORT_ID)
         // Without this the processor sleeps with the screen off, and motion samples are lost.
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ride:recording")
             .apply { acquire(MAX_RIDE_MS) }
 
         scope.launch {
-            withContext(Dispatchers.Default) { controller.recordLive(resumeRideId) }
+            withContext(Dispatchers.Default) { record() }
             // Several updates a second would be wasted work; the text changes once a second.
             combine(controller.state, settings.settings, ::content)
                 .distinctUntilChanged()
@@ -113,6 +127,21 @@ class RideService : Service() {
             .build()
     }
 
+    /** Asks the rider to bring the app back, which lets it use GPS again. */
+    private fun cutShortNotification(): Notification =
+        NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_ride)
+            .setContentTitle("Your ride stopped recording")
+            .setContentText("The phone closed the app. Tap to carry on.")
+            .setContentIntent(
+                packageManager.getLaunchIntentForPackage(packageName)?.let {
+                    PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE)
+                },
+            )
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+
     private fun action(label: String, action: String): NotificationCompat.Action {
         val intent = Intent(this, RideService::class.java).setAction(action)
         val pending = PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
@@ -121,7 +150,8 @@ class RideService : Service() {
 
     private fun createChannel() {
         val channel = NotificationChannel(CHANNEL_ID, "Ride recording", NotificationManager.IMPORTANCE_LOW)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val alerts = NotificationChannel(ALERT_CHANNEL_ID, "Ride cut short", NotificationManager.IMPORTANCE_HIGH)
+        getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, alerts))
     }
 
     override fun onDestroy() {
@@ -132,8 +162,11 @@ class RideService : Service() {
     }
 
     companion object {
+        private const val TAG = "RideService"
         private const val CHANNEL_ID = "ride"
+        private const val ALERT_CHANNEL_ID = "cut_short"
         private const val NOTIFICATION_ID = 1
+        private const val CUT_SHORT_ID = 2
         private const val ACTION_START = "start"
         private const val ACTION_PAUSE = "pause"
         private const val ACTION_CONTINUE = "continue"
