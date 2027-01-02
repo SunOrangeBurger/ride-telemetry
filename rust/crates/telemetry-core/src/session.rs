@@ -13,6 +13,8 @@ use glam::{DQuat, DVec3};
 const MAX_ACCURACY_M: f32 = 35.0;
 const ELEVATION_ACCURACY_M: f32 = 20.0;
 const GPS_TIMEOUT_MS: u64 = 4000;
+/// How long a change of speed between two fixes stands for the present.
+const GPS_ACCEL_MS: u64 = 2500;
 /// Without GPS, integrated acceleration drifts too far to be useful after this long.
 const DEAD_RECKON_MS: u64 = 10_000;
 /// Longer sensor gaps restart the filters.
@@ -291,7 +293,8 @@ impl TelemetrySession {
         let v = self.kalman.speed();
         self.long_g = match raw_long {
             Some(a) => self.accel_filter.step(a, dt) / G,
-            None => self.gps_accel / G,
+            None if self.gps_age_ms() <= GPS_ACCEL_MS => self.gps_accel / G,
+            None => 0.0,
         };
         // Lateral force comes from speed and turn rate, not from the accelerometer: in a
         // steady corner the phone's gravity estimate leans with the bike and hides it.
@@ -309,16 +312,16 @@ impl TelemetrySession {
         if v > MIN_FORCE_SPEED && !self.jolted(t, vertical_g) {
             let totals = &mut self.totals;
             totals.max_lateral_g = totals.max_lateral_g.max(self.lat_g.abs() as f32);
-            if calibrated {
-                totals.max_accel_g = totals.max_accel_g.max(self.long_g as f32);
-                totals.max_brake_g = totals.max_brake_g.max(-self.long_g as f32);
-            }
+            totals.max_accel_g = totals.max_accel_g.max(self.long_g as f32);
+            totals.max_brake_g = totals.max_brake_g.max(-self.long_g as f32);
         }
+        // Until the sensors can be trusted this is GPS's average over a second. It misses a
+        // short stab at the brakes, but not a hard stop.
+        let done = self.brake.push(t, -self.long_g, v);
+        self.emit_brake(done);
+        let done = self.launch.push(t, self.long_g, v);
+        self.emit(EventType::AggressiveLaunch, 1.0, done);
         if calibrated {
-            let done = self.brake.push(t, -self.long_g, v);
-            self.emit_brake(done);
-            let done = self.launch.push(t, self.long_g, v);
-            self.emit(EventType::AggressiveLaunch, 1.0, done);
             // GPS alone gives speed once a second, which is too coarse to time a start.
             let mut splits = std::mem::take(&mut self.out.splits);
             let known = splits.len();
@@ -372,6 +375,8 @@ impl TelemetrySession {
                 .map_or(0.0, |p| distance_m(p.pos, pos) * 1000.0 / (t - p.t_ms) as f64)
         };
         self.gps_accel = match &prev {
+            // Two fixes close together would turn a small error in speed into a large force.
+            Some(p) if t - p.t_ms < 500 => self.gps_accel,
             Some(p) if t - p.t_ms <= GPS_TIMEOUT_MS => (speed - p.speed) * 1000.0 / (t - p.t_ms) as f64,
             _ => 0.0,
         };
@@ -395,7 +400,9 @@ impl TelemetrySession {
         } else {
             0.5
         };
-        self.kalman.correct(t, speed, sigma);
+        // Without motion sensors there is nothing to line GPS up with.
+        let lag = if gps_only { 0 } else { self.calibrator.lag_ms() };
+        self.kalman.correct(t.saturating_sub(lag), speed, sigma);
         if speed < 0.3 && self.is_quiet() {
             self.kalman.correct(t, 0.0, 0.1);
         }

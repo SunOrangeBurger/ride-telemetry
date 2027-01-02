@@ -23,7 +23,10 @@ to learn from. They stay on the phone and can be turned off in Settings.
 
 ## Known limits
 
-- Never tried on a real phone or a real ride. The thresholds for braking, launches,
-  corners and rough road come from simulated rides.
-- Acceleration times are measured only once the app has worked out which way is forward.
+- Tried on two short real rides, both with the phone in a pocket. The thresholds for
+  braking, launches, corners and rough road still come from simulated rides.
+- In a pocket the phone moves about as much as the bike does, so its motion sensors add
+  nothing to GPS. Speed, braking and launches then come from GPS once a second, which
+  misses a short stab at the brakes, and 0-60 times are not measured. On a mount the
+  motion sensors take over as soon as they agree with GPS.
 - 32-bit phones are not supported.

@@ -157,9 +157,8 @@ private fun Pills(ride: RideState.Active) {
         }
         if (!hud.gpsOk && hud.motion != MotionState.PAUSED) Pill("No GPS", Signal.Stop)
         when (hud.calibration) {
-            CalibrationState.UNCALIBRATED -> Pill("G-force: ride straight to calibrate", Signal.Muted)
-            CalibrationState.CALIBRATING -> Pill("G-force: calibrating", Signal.Amber)
-            CalibrationState.LOCKED -> Pill("G-force ready", Signal.Go)
+            CalibrationState.UNCALIBRATED, CalibrationState.CALIBRATING -> Pill("G-force from GPS", Signal.Muted)
+            CalibrationState.LOCKED -> Pill("G-force from sensors", Signal.Go)
         }
         if (ride.live.storageError != null) Pill("Can't save, check storage", Signal.Stop)
     }

@@ -6,6 +6,18 @@ const HISTORY_MS: u64 = 5000;
 const MIN_SPEED: f64 = 15.0 / 3.6;
 const MAX_TURN_RATE: f64 = 5.0 * std::f64::consts::PI / 180.0;
 const MIN_ACCEL: f64 = 0.3;
+/// How far a phone's GPS speed may trail its motion sensors. Filtering inside the GPS
+/// receiver delays it by up to a second, and each phone differs, so the best fit decides.
+const LAGS_MS: [u64; 4] = [0, 400, 800, 1200];
+/// How well the sensors must match GPS before they are trusted, and when to stop.
+///
+/// On a mount they nearly always do. In a pocket the phone moves by itself about as much
+/// as the bike does, and on real rides agreement stayed near 0.6: enough to tell the
+/// direction, but the forces would show peaks that never happened. GPS does better then.
+const TRUST: f64 = 0.8;
+const DISTRUST: f64 = 0.65;
+const TOTAL_DECAY: f64 = 0.98;
+const RECENT_DECAY: f64 = 0.7;
 
 /// Finds which way is "forward" for a phone in an unknown position.
 ///
@@ -19,8 +31,8 @@ const MIN_ACCEL: f64 = 0.3;
 pub struct ForwardCalibrator {
     history: VecDeque<Motion>,
     last_fix: Option<(u64, f64)>,
-    total: Evidence,
-    recent: Evidence,
+    fits: [Fit; LAGS_MS.len()],
+    lag_ms: u64,
     forward: Option<DVec3>,
 }
 
@@ -29,6 +41,13 @@ struct Motion {
     t_ms: u64,
     accel_phone: DVec3,
     yaw_rate: f64,
+}
+
+/// What is known if GPS trails by one of [`LAGS_MS`].
+#[derive(Debug, Clone, Default)]
+struct Fit {
+    total: Evidence,
+    recent: Evidence,
 }
 
 /// Running least-squares fit of `acceleration = gps_accel * forward`.
@@ -48,20 +67,26 @@ impl Evidence {
         self.n += 1;
     }
 
+    /// 1 when GPS and the accelerometer match perfectly, 0 when they are unrelated.
+    fn agreement(&self) -> f64 {
+        self.sa.length() / (self.ss * self.aa).sqrt().max(1e-9)
+    }
+
     /// The forward direction, if GPS and the accelerometer agree on one.
     fn direction(&self) -> Option<DVec3> {
-        if self.n < 3 || self.ss < 4.0 {
+        if self.n < 4 || self.ss < 4.0 {
             return None;
         }
-        let agreement = self.sa.length() / (self.ss * self.aa).sqrt();
         let scale = self.sa.length() / self.ss;
-        (agreement > 0.75 && (0.5..1.6).contains(&scale)).then(|| self.sa.normalize())
+        // Few readings can agree by luck, so they have to agree better.
+        let doubt = (1.0 - self.agreement()) * (1.0 + 6.0 / f64::from(self.n));
+        (1.0 - doubt > TRUST && (0.5..1.6).contains(&scale)).then(|| self.sa.normalize())
     }
 }
 
 impl ForwardCalibrator {
     pub fn state(&self) -> CalibrationState {
-        match (self.forward, self.total.n) {
+        match (self.forward, self.fits[0].total.n) {
             (Some(_), _) => CalibrationState::Locked,
             (None, 0) => CalibrationState::Uncalibrated,
             _ => CalibrationState::Calibrating,
@@ -89,36 +114,63 @@ impl ForwardCalibrator {
         if !(500..=2500).contains(&dt) || speed.min(v0) < MIN_SPEED {
             return false;
         }
-        let (mut sum, mut turn, mut n) = (DVec3::ZERO, 0.0, 0u32);
-        for m in self.history.iter().filter(|m| m.t_ms > t0 && m.t_ms <= t_ms) {
-            sum += m.accel_phone;
-            turn += m.yaw_rate.abs();
-            n += 1;
-        }
         let s = (speed - v0) / (dt as f64 / 1000.0);
-        if n < 10 || turn / f64::from(n) > MAX_TURN_RATE || s.abs() < MIN_ACCEL {
+        if s.abs() < MIN_ACCEL {
             return false;
         }
-        let a = sum / f64::from(n);
-        self.total.add(s, a, 0.98);
-        self.recent.add(s, a, 0.7);
+        for (fit, lag) in self.fits.iter_mut().zip(LAGS_MS) {
+            let (from, to) = (t0.saturating_sub(lag), t_ms.saturating_sub(lag));
+            let (mut sum, mut turn, mut n) = (DVec3::ZERO, 0.0, 0u32);
+            for m in self.history.iter().filter(|m| m.t_ms > from && m.t_ms <= to) {
+                sum += m.accel_phone;
+                turn += m.yaw_rate;
+                n += 1;
+            }
+            // The net turn, so that a phone twisting to and fro does not count as a corner.
+            if n < 10 || (turn / f64::from(n)).abs() > MAX_TURN_RATE {
+                continue;
+            }
+            let a = sum / f64::from(n);
+            fit.total.add(s, a, TOTAL_DECAY);
+            fit.recent.add(s, a, RECENT_DECAY);
+        }
+        self.update()
+    }
 
-        let Some(old) = self.forward else {
-            self.forward = self.total.direction();
-            return self.forward.is_some();
+    /// Returns true if forward was found, lost or changed.
+    fn update(&mut self) -> bool {
+        let best = |evidence: fn(&Fit) -> &Evidence| {
+            (0..LAGS_MS.len())
+                .filter_map(|i| evidence(&self.fits[i]).direction().map(|d| (i, d)))
+                .max_by(|a, b| {
+                    let agreement = |i: usize| evidence(&self.fits[i]).agreement();
+                    agreement(a.0).total_cmp(&agreement(b.0))
+                })
         };
+        let total = best(|f| &f.total);
+        let recent = best(|f| &f.recent);
         // If the latest evidence clearly points elsewhere, the phone has been moved.
-        if let Some(d) = self.recent.direction()
+        if let (Some(old), Some((i, d))) = (self.forward, recent)
             && d.dot(old) < 0.75
         {
-            self.total = self.recent.clone();
+            for fit in &mut self.fits {
+                fit.total = fit.recent.clone();
+            }
             self.forward = Some(d);
+            self.lag_ms = LAGS_MS[i];
             return true;
         }
-        if let Some(d) = self.total.direction() {
-            self.forward = Some(d);
-        }
-        false
+        let Some((i, d)) = total else {
+            let agreement = self.fits.iter().map(|f| f.total.agreement()).fold(0.0, f64::max);
+            return agreement < DISTRUST && self.forward.take().is_some();
+        };
+        self.lag_ms = LAGS_MS[i];
+        self.forward.replace(d).is_none()
+    }
+
+    /// How far GPS speed trails the motion sensors, as far as is known.
+    pub fn lag_ms(&self) -> u64 {
+        self.lag_ms
     }
 
     /// Acceleration along the bike in m/s², once forward is known.

@@ -68,8 +68,8 @@ fun HomeScreen(
                 Text("Start ride", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                "Put the phone on the bars or in a pocket, any way up. It works out which way is forward " +
-                    "in the first few hundred metres.",
+                "Put the phone on the bars or in a pocket, any way up. On the bars it can also measure " +
+                    "short, sharp braking and 0–60 times.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Signal.Muted,
             )

@@ -490,3 +490,66 @@ fn time_with_the_sensors_off_during_a_pause_is_not_counted() {
         "{before:?} {after:?}"
     );
 }
+
+/// A phone whose GPS speed trails its motion sensors, as on the first real rides.
+fn lagging(ride: &SynthRide, lag_ms: u64, sway: f64) -> (Vec<RideEvent>, HudSnapshot, RideTotals) {
+    let mut s = TelemetrySession::new(TelemetryConfig::default());
+    let (mut events, mut hud) = (vec![], HudSnapshot::default());
+    for mut b in ride.batches(200) {
+        for i in &mut b.imu {
+            let t = (i.timestamp_ms - ride.start_ms) as f64 / 1000.0;
+            let wave = |a: f64, b: f64| (sway * ((a * t).sin() + (b * t + 1.0).sin())) as f32;
+            i.lin_accel_x += wave(1.1, 0.53);
+            i.lin_accel_y += wave(0.83, 1.7);
+            i.lin_accel_z += wave(1.37, 0.71);
+        }
+        for g in &mut b.gps {
+            g.timestamp_ms += lag_ms;
+        }
+        let out = s.ingest(&b.imu, &b.gps, &b.baro);
+        events.extend(out.events);
+        hud = out.hud;
+    }
+    let out = s.finish();
+    events.extend(out.events);
+    (events, hud, out.totals)
+}
+
+fn city_ride_with_one_hard_stop() -> SynthRide {
+    let mut ride = SynthRide::new(crooked_mount()).hold(3.0).accel(2.0, 5.0);
+    for _ in 0..12 {
+        ride = ride.accel(1.2, 3.0).hold(3.0).accel(-1.2, 3.0).hold(2.0);
+    }
+    ride.accel(2.0, 3.0).hold(3.0).accel(-6.5, 2.2).hold(3.0)
+}
+
+#[test]
+fn a_mounted_phone_calibrates_although_gps_lags() {
+    let (_, hud, _) = lagging(&city_ride_with_one_hard_stop(), 900, 0.0);
+    assert_eq!(hud.calibration, CalibrationState::Locked);
+}
+
+/// In a pocket the phone's own movement is as strong as the bike's.
+#[test]
+fn a_swaying_pocket_neither_hides_a_hard_stop_nor_invents_one() {
+    let ride = city_ride_with_one_hard_stop();
+    let (events, hud, totals) = lagging(&ride, 900, 1.3);
+    assert_ne!(hud.calibration, CalibrationState::Locked);
+    let brakes: Vec<_> = events
+        .iter()
+        .filter(|e| matches!(e.event_type, EventType::HardBrake | EventType::EmergencyBrake))
+        .collect();
+    assert_eq!(brakes.len(), 1, "{brakes:?}");
+    assert!(
+        (0.4..0.75).contains(&totals.max_brake_g),
+        "{}",
+        totals.max_brake_g
+    );
+    assert!(totals.max_accel_g < 0.3, "{}", totals.max_accel_g);
+    let top = f64::from(totals.top_speed_mps);
+    assert!(
+        (top - ride.true_top_speed()).abs() < 0.5,
+        "{top} {}",
+        ride.true_top_speed()
+    );
+}
